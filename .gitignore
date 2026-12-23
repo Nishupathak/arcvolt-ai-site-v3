@@ -6,10 +6,13 @@
 **/build/
 **/.vercel/
 
-# Local environment files (keep only templates)
+# Local environment files (keep only example templates)
 **/.env
 **/.env.*
-!**/.env.local
+!**/.env.example
+!**/.env.sample
+!**/.env.template
+!**/.env.*.example
 
 # Credentials and local-only files
 *.pem

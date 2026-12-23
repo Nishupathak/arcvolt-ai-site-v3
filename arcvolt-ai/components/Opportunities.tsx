@@ -96,15 +96,31 @@ function Hackathons() {
 }
 function Events() {
   const user = useUser();
-  const gated = authReady && !user;
+  const gated = !user;
   const [open, setOpen] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "ok" | "error" | "login">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
   async function rsvp(e: React.FormEvent<HTMLFormElement>, id: string) {
-    e.preventDefault(); setState("sending");
-    const f = new FormData(e.currentTarget);
-    const body = { event: id, name: String(f.get("name")), phone: String(f.get("phone") || ""), email: user?.email };
-    const r = await fetch("/api/rsvp", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(body) });
-    setState(r.ok ? "ok" : r.status === 401 ? "login" : "error");
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    const body = { event: id, name: String(f.get("name") ?? ""), phone: String(f.get("phone") ?? "") };
+    setState("sending");
+    setErrorMessage("");
+    try {
+      const r = await fetch("/api/rsvp", { method: "POST", headers: { "Content-Type": "application/json", ...(await authHeader()) }, body: JSON.stringify(body) });
+      const result: { error?: string } = await r.json().catch(() => ({}));
+      if (r.status === 401) { setState("login"); return; }
+      if (!r.ok) {
+        setErrorMessage(result.error ?? "Your RSVP could not be submitted. Please try again.");
+        setState("error");
+        return;
+      }
+      setState("ok");
+    } catch {
+      setErrorMessage("Could not connect to the RSVP service. Please try again.");
+      setState("error");
+    }
   }
   const f = "rounded border border-line bg-bg p-2 text-sm focus:border-acc focus:outline-none";
   const nm = (user?.user_metadata?.full_name as string | undefined) ?? "";
@@ -125,9 +141,9 @@ function Events() {
                 <input name="phone" placeholder="phone (optional)" className={f} />
                 <button disabled={state === "sending"} className="rounded bg-acc px-4 py-2 font-mono text-xs font-bold text-bg">{state === "sending" ? "sending…" : "confirm RSVP"}</button>
                 {state === "login" && <p className="font-mono text-xs text-yellow-500">Please sign in again, then retry.</p>}
-                {state === "error" && <p className="font-mono text-xs text-red-500">Something went wrong. Try again.</p>}
+                {state === "error" && <p role="alert" className="font-mono text-xs text-red-500">{errorMessage}</p>}
               </form>
-            )) : <button onClick={() => { setOpen(ev.id); setState("idle"); }} className="mt-3 rounded bg-acc px-4 py-2 font-mono text-xs font-bold text-bg">RSVP</button>}
+            )) : <button onClick={() => { setOpen(ev.id); setState("idle"); setErrorMessage(""); }} className="mt-3 rounded bg-acc px-4 py-2 font-mono text-xs font-bold text-bg">RSVP</button>}
         </li>
       ))}
       <JoinCta text="New events are announced first in our community." />

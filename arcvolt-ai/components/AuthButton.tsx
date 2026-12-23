@@ -1,17 +1,40 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase, authReady } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
 export default function AuthButton() {
   const user = useUser();
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [accountMsg, setAccountMsg] = useState("");
+  const accountRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { const o = () => setOpen(true); addEventListener("auth-open", o); return () => removeEventListener("auth-open", o); }, []);
-  useEffect(() => { if (user) setOpen(false); }, [user]);
+  useEffect(() => { if (user) setOpen(false); else { setMenuOpen(false); setProfileOpen(false); } }, [user]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeMenu = (event: PointerEvent) => {
+      if (!accountRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", closeMenu);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", closeMenu);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
   async function sendCode(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMsg("");
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
@@ -26,10 +49,45 @@ export default function AuthButton() {
   }
   const google = () => supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } });
   const f = "w-full rounded-md border border-line bg-bg p-3 font-mono text-sm focus:border-acc focus:outline-none";
-  const name = (user?.user_metadata?.full_name as string | undefined) ?? user?.email?.split("@")[0];
+  const metadataName = user?.user_metadata?.full_name ?? user?.user_metadata?.name;
+  const name = (typeof metadataName === "string" && metadataName.trim() ? metadataName.trim() : user?.email?.split("@")[0]) ?? "Member";
+  const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "M";
+  async function signOut() {
+    const { error } = await supabase.auth.signOut();
+    if (error) setAccountMsg(error.message);
+    else { setMenuOpen(false); setAccountMsg(""); }
+  }
   return (<>
     {user
-      ? <span className="flex items-center gap-2 font-mono text-xs text-mute"><span className="hidden sm:inline">✔ {name}</span><button onClick={() => supabase.auth.signOut()} className="rounded border border-line px-2 py-1 hover:text-fg">sign out</button></span>
+      ? <div ref={accountRef} className="relative">
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => { setMenuOpen(value => !value); setAccountMsg(""); }}
+            aria-label="Open account menu"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-panel font-mono text-sm font-bold text-acc transition hover:border-acc hover:bg-acc/10"
+          >{initial}</button>
+          {menuOpen && <div role="menu" aria-label="Account menu" className="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-line bg-panel p-2 shadow-2xl">
+            <div className="border-b border-line px-3 py-2">
+              <p className="truncate font-mono text-sm font-bold text-fg">{name}</p>
+              {user.email && <p className="truncate font-mono text-xs text-mute">{user.email}</p>}
+            </div>
+            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setProfileOpen(true); }} className="mt-1 w-full rounded-md px-3 py-2 text-left font-mono text-sm text-fg hover:bg-bg">My profile</button>
+            <button type="button" role="menuitem" onClick={signOut} className="w-full rounded-md px-3 py-2 text-left font-mono text-sm text-fg hover:bg-bg">Log out</button>
+            {accountMsg && <p role="alert" className="px-3 py-2 font-mono text-xs text-red-500">{accountMsg}</p>}
+          </div>}
+          {profileOpen && <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setProfileOpen(false)}>
+            <div className="w-full max-w-sm rounded-2xl border border-line bg-panel p-6 shadow-2xl" onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="profile-title">
+              <div className="mb-5 flex items-center justify-between"><h2 id="profile-title" className="font-mono text-lg font-bold">My profile</h2><button type="button" onClick={() => setProfileOpen(false)} aria-label="Close profile" className="text-mute">✕</button></div>
+              <div className="grid gap-4">
+                <div><p className="font-mono text-xs text-mute">Name</p><p className="mt-1 break-words text-sm text-fg">{name}</p></div>
+                <div><p className="font-mono text-xs text-mute">Email</p><p className="mt-1 break-words text-sm text-fg">{user.email || "Not available"}</p></div>
+              </div>
+            </div>
+          </div>}
+        </div>
       : <button onClick={() => setOpen(true)} className="rounded-md bg-acc px-3 py-1 font-mono text-xs font-bold text-bg hover:opacity-90">sign in</button>}
     {open && (
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setOpen(false)}>

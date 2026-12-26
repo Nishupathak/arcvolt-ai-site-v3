@@ -8,6 +8,7 @@
 
 # Local environment files (keep only example templates)
 **/.env
+**/.env.local
 **/.env.*
 !**/.env.example
 !**/.env.sample
@@ -21,6 +22,25 @@
 *.pfx
 *.crt
 *.cer
+*.secret
+*.secrets
+*.credentials
+**/secrets/
+**/secret/
+**/credentials.*
+**/credential.*
+**/*service-account*.json
+**/id_rsa
+**/id_ed25519
+**/id_ecdsa
+**/id_dsa
+**/.npmrc
+!**/.npmrc.example
+**/.pypirc
+**/.netrc
+**/.aws/credentials
+**/.config/gcloud/application_default_credentials.json
+**/.docker/config.json
 
 # Logs and operating system files
 npm-debug.log*
